@@ -16,15 +16,23 @@
 
 - name: Create certificate
   become: true
-  ansible.builtin.shell: |
-    /usr/bin/step ca certificate "{{ step_ca_client_cert_name }}" \
-      "{{ step_ca_client_cert_file }}" "{{ step_ca_client_key_file }}" \
-      --provisioner ansible \
-      --provisioner-password-file /dev/stdin \
-      --not-after "{{ step_ca_client_cert_not_after }}" \
-      --force <<< "{{ step_ca_client_provisioner_password }}"
-  args:
-    executable: /bin/bash
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/step
+      - ca
+      - certificate
+      - "{{ step_ca_client_cert_name }}"
+      - "{{ step_ca_client_cert_file }}"
+      - "{{ step_ca_client_key_file }}"
+      - --provisioner
+      - ansible
+      - --provisioner-password-file
+      - /dev/stdin
+      - --not-after
+      - "{{ step_ca_client_cert_not_after }}"
+      - --force
+    stdin: "{{ step_ca_client_provisioner_password }}"
+  no_log: true
   when: not cert_file_stat.stat.exists or (cert_expiry_check.rc | default(0)) != 0
   register: cert_created
   changed_when: cert_created.rc == 0
@@ -78,3 +86,5 @@
     name: "step-ca-cert-renewer@{{ step_ca_client_cert_name }}.timer"
     enabled: true
     state: started
+  # In check mode the templates above only simulate writing the units, so systemd cannot find the timer yet.
+  when: not (ansible_check_mode and (cert_renewer_service.changed or cert_renewer_timer.changed))
